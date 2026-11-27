@@ -2,6 +2,11 @@ from django.conf import settings
 from django.db import models
 
 
+class MixMonitorSnapshot(models.Model):
+    sampled_at = models.PositiveBigIntegerField()
+    payload = models.JSONField()
+
+
 class UnbanTicket(models.Model):
     class Status(models.TextChoices):
         OPEN = "open", "На рассмотрении"

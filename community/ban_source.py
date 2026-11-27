@@ -68,7 +68,7 @@ def load_bans(raw_page, *, query="", steam_ids=()):
                     sql.SQL("""
                     SELECT p.id, p.target_name, p.target_steam_id, p.reason,
                            p.issued_at, p.expires_at, p.duration, p.is_active,
-                           s.name AS server_name, a.name AS admin_name
+                           s.name AS server_name, a.name AS admin_name, a.steam_id AS admin_steam_id
                     FROM punishments_punishment AS p
                     JOIN servers_server AS s ON s.id = p.server_id
                     LEFT JOIN admins_admin AS a ON a.id = p.admin_id

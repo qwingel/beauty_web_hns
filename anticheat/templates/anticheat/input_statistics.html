@@ -1,0 +1,55 @@
+<section class="panel" aria-labelledby="knifebot-stats">
+    <div class="section-head"><h2 id="knifebot-stats">Knifebot</h2></div>
+    {% if knife %}
+        <div class="scroll" role="region" aria-labelledby="knifebot-stats" tabindex="0">
+            <table>
+                <thead><tr>
+                    <th scope="col">Попадания / попытки</th>
+                    <th scope="col">Точность</th>
+                    <th scope="col">Дистанция ср. / макс.</th>
+                    <th scope="col">Средняя реакция</th>
+                    <th scope="col">Реакция ≤ {{ knife.fast_ms }} мс</th>
+                </tr></thead>
+                <tbody><tr>
+                    <td>{{ knife.hits }} / {{ knife.attempts }}</td>
+                    <td>{{ knife.accuracy|floatformat:1 }}%</td>
+                    <td>{% if knife.distance_avg != None %}{{ knife.distance_avg|floatformat:1 }} / {{ knife.distance_max|floatformat:1 }}{% else %}—{% endif %}</td>
+                    <td>{% if knife.reaction_avg != None %}{{ knife.reaction_avg|floatformat:1 }} мс{% else %}—{% endif %}</td>
+                    <td>{% if knife.timed_hits %}{{ knife.fast_hits }} / {{ knife.timed_hits }}{% else %}—{% endif %}</td>
+                </tr></tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="empty">Удары ножом не записаны.</p>
+    {% endif %}
+</section>
+<section class="panel" aria-labelledby="strafe-helper-stats">
+    <div class="section-head"><h2 id="strafe-helper-stats">Strafe Helper</h2></div>
+    {% if strafe %}
+        <div class="scroll" role="region" aria-labelledby="strafe-helper-stats" tabindex="0">
+            <table>
+                <thead><tr>
+                    <th scope="col">Нажатие A/D в воздухе</th>
+                    <th scope="col">Пар с поворотом</th>
+                    <th scope="col">В одной команде</th>
+                    <th scope="col">Средняя задержка</th>
+                    <th scope="col">Средняя |задержка|</th>
+                </tr></thead>
+                <tbody>
+                    {% for row in strafe %}
+                        <tr>
+                            <th scope="row">{{ row.label }}</th>
+                            <td>{{ row.pairs }}</td>
+                            <td>{{ row.same_cmd }}{% if row.same_percent != None %} ({{ row.same_percent|floatformat:1 }}%){% endif %}</td>
+                            <td>{% if row.delay_avg != None %}{{ row.delay_avg|floatformat:1 }} мс{% else %}—{% endif %}</td>
+                            <td>{% if row.abs_delay_avg != None %}{{ row.abs_delay_avg|floatformat:1 }} мс{% else %}—{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="muted">Задержка отсчитывается от начала поворота до нажатия A/D.</p>
+    {% else %}
+        <p class="empty">Пары нажатий и поворотов не записаны.</p>
+    {% endif %}
+</section>

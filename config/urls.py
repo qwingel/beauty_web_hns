@@ -7,13 +7,16 @@ from django.views.generic import TemplateView
 from accounts import steam_login
 from community import views as community
 from community import ban_views
+from community import mix_monitor
 
 bans_prefix = settings.COMMUNITY_BANS_PREFIX
 
 urlpatterns = [
     path("", community.home, name="home"),
     path("matches/", community.matches, name="matches"),
+    path("matches/current/", mix_monitor.current_match, name="current-match"),
     path("matches/<int:match_id>/", community.match_detail, name="match"),
+    path("api/mix-monitor/", mix_monitor.receive_snapshot, name="mix-monitor"),
     path("ranking/", community.ranking, name="ranking"),
     path(f"{bans_prefix}/", ban_views.banlist, name="banlist"),
     path(f"{bans_prefix}/tickets/", ban_views.unban_tickets, name="unban-tickets"),

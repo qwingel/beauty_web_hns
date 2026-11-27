@@ -8,19 +8,37 @@ from django.views.decorators.http import require_safe
 
 from .ban_access import player_roles, request_access
 from .match_source import MatchSourceUnavailable
+from .mix_monitor import live_snapshot
 from .mix_stats import home_stats, match_details, match_list, page_number, player_stats, ranking_rows
+from .player_profiles import attach_result_profiles, server_profile, site_profiles
+from .steam import steam_id_variants
 
 LOG = logging.getLogger(__name__)
 
 
+def profile_stats(steam_id):
+    context = {}
+    try:
+        context.update(player_stats(steam_id))
+    except MatchSourceUnavailable:
+        context["stats_unavailable"] = True
+    try:
+        context["server_profile"] = server_profile(steam_id)
+    except MatchSourceUnavailable:
+        context["server_profile_unavailable"] = True
+    return context
+
+
 @require_safe
 def home(request):
-    context = {"server_address": settings.GAME_SERVER_ADDRESS}
+    context = {"server_address": settings.GAME_SERVER_ADDRESS, "server": live_snapshot()}
     if settings.AC_MATCH_DATABASE_URL:
         try:
             context["metrics"], context["matches"] = home_stats()
         except MatchSourceUnavailable:
             LOG.warning("Home stats source unavailable")
+    latest = next(iter(context.get("matches", ())), None)
+    context["monitor_map"] = (context["server"] or latest or {}).get("map", "")
     context["stats_unavailable"] = "metrics" not in context
     return render(request, "community/home.html", context)
 
@@ -38,26 +56,35 @@ def profile(request):
     if access := request_access(request):
         context["player_role"] = access.role
     if request.user.steam_id:
-        try:
-            context.update(player_stats(request.user.steam_id))
-        except MatchSourceUnavailable:
-            context["stats_unavailable"] = True
+        context.update(profile_stats(request.user.steam_id))
     return render(request, "community/profile.html", context)
 
 
 @require_safe
 def player_profile(request, steam_id):
-    try:
-        stats = player_stats(steam_id)
-    except MatchSourceUnavailable:
-        return render(request, "community/profile.html", {"stats_unavailable": True}, status=503)
-    if not stats:
+    variants = steam_id_variants(steam_id)
+    if not variants:
         raise Http404
-    player = stats["player"]
-    roles = player_roles([player["steamid"]])
+    profile_id = variants[-1]
+    profiles = site_profiles([profile_id])
+    linked = profile_id in profiles
+    stats = profile_stats(profile_id)
+    player = stats.get("player") or {}
+    server = stats.get("server_profile") or {}
+    if not (linked or player or server):
+        if stats.get("stats_unavailable") or stats.get("server_profile_unavailable"):
+            return render(request, "community/profile.html", stats, status=503)
+        raise Http404
+    raw_id = server.get("steamid") or player.get("steamid") or profile_id
+    steam_profile = profiles.get(profile_id, {})
+    roles = player_roles([raw_id])
     return render(request, "community/profile.html", {
-        **stats, "nickname": player["name"], "steam_profile_id": player["profile_id"],
-        "player_role": roles.get(player["steamid"]),
+        **stats,
+        "nickname": steam_profile.get("nickname") or server.get("name") or player.get("name") or profile_id,
+        "avatar_url": steam_profile.get("avatar_url"),
+        "steam_profile_id": profile_id,
+        "player_role": roles.get(raw_id),
+        "own_profile": request.user.is_authenticated and request.user.steam_id == profile_id,
     })
 
 
@@ -88,6 +115,8 @@ def matches(request):
     period = request.GET.get("period", "")
     page = page_number(request.GET.get("page"))
     context = {"mode": mode, "map_name": map_name, "period": period}
+    if page == 1:
+        context["server"] = live_snapshot()
     try:
         context["matches"], context["maps"], next_page = match_list(mode, map_name, period, page)
         context.update(previous=page - 1 if page > 1 else None, following=page + 1 if next_page else None)
@@ -104,8 +133,5 @@ def match_detail(request, match_id):
         return render(request, "community/match.html", {"stats_unavailable": True}, status=503)
     if match is None:
         raise Http404
-    players = [player for team in match["teams"] for player in team["roster"]]
-    roles = player_roles(player["steamid"] for player in players)
-    for player in players:
-        player["role"] = roles.get(player["steamid"])
+    attach_result_profiles(match)
     return render(request, "community/match.html", {"match": match})

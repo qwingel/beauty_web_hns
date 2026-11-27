@@ -116,9 +116,12 @@ def match_list(mode, map_name, period, page):
     return matches, maps, len(rows) > PAGE_SIZE
 
 
-def match_details(match_id):
+def match_details(match_id=None):
     with stats_cursor() as cursor:
-        cursor.execute(f"{MATCH_SELECT} WHERE id = %s", (match_id,))
+        if match_id is None:
+            cursor.execute(f"{MATCH_SELECT} ORDER BY id DESC LIMIT 1")
+        else:
+            cursor.execute(f"{MATCH_SELECT} WHERE id = %s", (match_id,))
         row = cursor.fetchone()
         if row is None:
             return None
@@ -127,7 +130,7 @@ def match_details(match_id):
                    escapes, stabs, ttk, flashed, fall_ct, fall_tt, captain, mvp
             FROM beauty_mix_match_players WHERE match_id = %s
             ORDER BY team, finished DESC, rating DESC, tt_time DESC, steamid
-        """, (match_id,))
+        """, (row["id"],))
         roster = cursor.fetchall()
     captains = {}
     for player in roster:

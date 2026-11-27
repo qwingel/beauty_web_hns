@@ -26,12 +26,22 @@
                     {% for ban in bans %}
                         <tr>
                             <th scope="row">
-                                <strong>{{ ban.target_name|default:ban.target_steam_id }}</strong>
-                                <small class="ban-steamid">#{{ ban.id }}{% if ban.target_name %} · {{ ban.target_steam_id }}{% endif %}</small>
+                                {% if ban.target.profile_id %}
+                                    {% include "community/profile_card.html" with player=ban.target only %}
+                                {% else %}
+                                    <strong>{{ ban.target.name }}</strong>
+                                {% endif %}
+                                <small class="ban-steamid">#{{ ban.id }}</small>
                             </th>
                             <td>{{ ban.server_name }}</td>
                             <td class="ban-reason">{{ ban.reason|linebreaksbr|default:"—" }}</td>
-                            <td>{{ ban.admin_name|default:"Консоль" }}</td>
+                            <td>
+                                {% if ban.admin.profile_id %}
+                                    {% include "community/profile_card.html" with player=ban.admin only %}
+                                {% else %}
+                                    {{ ban.admin.name }}
+                                {% endif %}
+                            </td>
                             <td><time datetime="{{ ban.issued_at|date:'c' }}">{{ ban.issued_at|timezone:'Europe/Moscow'|date:"d.m.Y H:i" }}</time></td>
                             <td>
                                 {% if ban.duration == 0 %}Бессрочно

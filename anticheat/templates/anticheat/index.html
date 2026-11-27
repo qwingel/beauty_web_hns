@@ -16,14 +16,14 @@
             {% for player in players %}
                 <li><a class="review-row" href="{% url 'anticheat:player' player.id %}">
                     <span class="review-player">
-                        {% include 'community/player_card.html' with name=player.latest_name|default:player.steamid player_role=player.role only %}
+                        {% include 'community/player_card.html' with name=player.card.name|default:player.steamid avatar_url=player.card.avatar_url player_role=player.card.role only %}
                         <small class="mono">{{ player.steamid }}</small>
                     </span>
                     <span>{{ player.connections }} сесс.</span>
                     {% include 'community/icon.html' with name='arrow' only %}
                 </a></li>
             {% empty %}
-                <li class="empty">Ничего не найдено. Попробуйте SteamID или прежний ник.</li>
+                <li class="empty">Ничего не найдено. Попробуйте SteamID, ник на сервере или ник профиля.</li>
             {% endfor %}
         </ul>
         {% include 'anticheat/pagination.html' with entries=players %}
@@ -35,7 +35,7 @@
             {% for decision in detections %}
                 <li><a class="review-row detection-row" href="{% url 'anticheat:segment' decision.segment_id %}?detected=1{% if decision.match_id %}&amp;match={{ decision.match_id }}{% endif %}">
                     <span class="review-player">
-                        {% include 'community/player_card.html' with name=decision.segment.name|default:decision.segment.steamid|default:"Игрок" player_role=decision.player_role only %}
+                        {% include 'community/player_card.html' with name=decision.card.name|default:decision.segment.steamid|default:"Игрок" avatar_url=decision.card.avatar_url player_role=decision.card.role only %}
                         <small>{% if decision.match_id %}Матч #{{ decision.match_id }}{% else %}Матч —{% endif %}</small>
                     </span>
                     <span class="badge bad">{{ decision.get_kind_display }}</span>

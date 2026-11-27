@@ -2,6 +2,7 @@ from http.client import HTTPSConnection, HTTPException
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 
 PROFILE_CACHE_TTL = 15 * 60
@@ -41,12 +42,16 @@ def fetch_steam_profile(steam_id):
         connection.close()
 
 
-def get_steam_profile(steam_id):
+def get_steam_profile(steam_id, *, refresh=False):
     if not steam_id or len(steam_id) != 17 or not steam_id.isascii() or not steam_id.isdecimal():
         return {}
     key = f"steam-profile:{steam_id}"
-    profile = cache.get(key)
+    profile = None if refresh else cache.get(key)
     if profile is None:
         profile = fetch_steam_profile(steam_id)
+        if nickname := profile.get("nickname"):
+            get_user_model().objects.filter(steam_id=steam_id).exclude(steam_nickname=nickname).update(
+                steam_nickname=nickname,
+            )
         cache.set(key, profile, PROFILE_CACHE_TTL if profile else FAILURE_CACHE_TTL)
     return profile

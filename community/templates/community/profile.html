@@ -1,4 +1,5 @@
 {% extends "community/base.html" %}
+{% load tz %}
 
 {% block title %}Beauty — профиль{% endblock %}
 
@@ -26,6 +27,42 @@
         </div>
         {% if player %}<a class="text-action profile-ranking-link" href="{% url 'ranking' %}">Рейтинг {% include "community/icon.html" with name="arrow" only %}</a>{% endif %}
     </div>
+    {% if steam_profile_id %}
+        <section class="data-section" aria-labelledby="profile-server">
+            <div class="section-heading"><h2 id="profile-server">На сервере</h2></div>
+            {% if server_profile %}
+                <dl class="profile-server-stats">
+                    <div class="profile-server-card">
+                        <dt>
+                            <span class="profile-server-icon">{% include "community/icon.html" with name="matches" only %}</span>
+                            Первый вход
+                        </dt>
+                        {% if server_profile.first_name %}<dd class="profile-server-value">{{ server_profile.first_name }}</dd>{% endif %}
+                        <dd class="profile-server-date">{% if server_profile.first_at %}<time datetime="{{ server_profile.first_at|date:'c' }}">{{ server_profile.first_at|timezone:'Europe/Moscow'|date:"d.m.Y H:i" }}</time>{% else %}Дата не записана{% endif %}</dd>
+                    </div>
+                    <div class="profile-server-card">
+                        <dt>
+                            <span class="profile-server-icon">{% include "community/icon.html" with name="login" only %}</span>
+                            Последний вход
+                        </dt>
+                        {% if server_profile.last_name %}<dd class="profile-server-value">{{ server_profile.last_name }}</dd>{% endif %}
+                        <dd class="profile-server-date">{% if server_profile.last_at %}<time datetime="{{ server_profile.last_at|date:'c' }}">{{ server_profile.last_at|timezone:'Europe/Moscow'|date:"d.m.Y H:i" }}</time>{% else %}Дата не записана{% endif %}</dd>
+                    </div>
+                    <div class="profile-server-card profile-server-playtime">
+                        <dt>
+                            <span class="profile-server-icon">{% include "community/icon.html" with name="activity" only %}</span>
+                            Время на сервере
+                        </dt>
+                        <dd class="profile-server-value">{{ server_profile.hours }} ч {{ server_profile.minutes }} мин</dd>
+                    </div>
+                </dl>
+            {% elif server_profile_unavailable %}
+                <p class="data-empty">Статистика входов временно недоступна.</p>
+            {% else %}
+                <p class="data-empty">Входов на сервер пока нет.</p>
+            {% endif %}
+        </section>
+    {% endif %}
     {% endif %}
     {% if ratings %}
         <div class="cards-grid data-section">

@@ -13,6 +13,7 @@ from .ban_access import request_access
 from .ban_source import BanSourceUnavailable, load_bans
 from .forms import UnbanTicketForm
 from .models import UnbanTicket
+from .player_profiles import attach_player_profiles
 from .steam import steam_id_variants
 from .ticket_review import ReviewConflict, ReviewForbidden, can_review, review_ticket, ticket_ban
 
@@ -29,6 +30,18 @@ def banlist(request):
     except BanSourceUnavailable:
         LOG.warning("Beauty Bans source unavailable")
         return render(request, "community/banlist.html", {"source_unavailable": True, "query": query}, status=503)
+    for ban in context["bans"]:
+        target_name = ban["target_name"]
+        admin_name = ban["admin_name"]
+        ban["target"] = {
+            "name": target_name if target_name and not steam_id_variants(target_name) else "Игрок",
+            "steamid": ban["target_steam_id"],
+        }
+        ban["admin"] = {
+            "name": admin_name if admin_name and not steam_id_variants(admin_name) else "Консоль",
+            "steamid": ban["admin_steam_id"],
+        }
+    attach_player_profiles([ban[role] for ban in context["bans"] for role in ("target", "admin")], linked_only=True)
     context["query"] = query
     return render(request, "community/banlist.html", context)
 

@@ -21,6 +21,8 @@ can use the anticheat viewer. The first three can review any appeal and revise
 decisions. Members of `Админ` can decide open appeals for bans they issued.
 Both Beauty Bans roles need SELECT on the columns used by
 `community/ban_access.py`. Steam sign-in creates an account keyed by SteamID64.
+After migrating an existing installation, run `python manage.py refresh_steam_nicknames`
+to populate anticheat nickname search for already linked accounts.
 Access to Django's technical `/admin/` still requires a Django staff account.
 
 Production uses `https://beautyhns.ru` for the site and Steam OpenID.
@@ -52,7 +54,7 @@ is still valid and this ticket is recorded as the reason it was lifted.
 The foundation uses Django 5.2 LTS, PostgreSQL 14+ and Python 3.10+.
 Archive expiration is not implemented.
 Private S3-compatible uploads are implemented with streamed read-back verification.
-There is no separate API yet. `/anticheat/` is the private viewer. `/admin/` uses Django login and staff/model
+`/anticheat/` is the private viewer. `/admin/` uses Django login and staff/model
 permissions; anonymous and ordinary site users cannot inspect anticheat data.
 Telemetry is read-only in the admin. Servers can be configured by administrators.
 
@@ -60,14 +62,46 @@ The public match list, rankings, profiles and anticheat match list read the game
 `matches` extra (`pip install '.[matches]'`). Set `AC_MATCH_DATABASE_URL` to a
 `mysql://user:password@host:3306/database` URL for a read-only account on
 `beauty_mix_matches`, `beauty_mix_match_players` and `beauty_mix_players`.
-The homepage's all-time player count also needs SELECT on
-`beauty_player_info.player_steamid`.
+The homepage's player count and profiles also use `beauty_player_info`.
+Grant the website read access to `player_steamid`, `player_first_name`,
+`player_last_name`, `online`, `player_first_join_at`, `player_last_join_at`,
+and `player_last_join_name`. On an existing game database, apply
+`beauty-server/tools/add_player_join_history.sql` before loading the updated
+`BeautyPlayerInfo.amxx`. The original nicknames and playtime remain available.
+Existing players get a last-join date on their next connection. The first-join
+date is recorded for newly created player rows.
 Set `AC_MATCH_SERVER_ID` to the UUID of the corresponding anticheat server,
 `MIX_CALIBRATION_MATCHES` to the game's `mix_pts_calib_matches` value and
 `MIX_RANKS_FILE` to the game's shared `ranks.ini` to show named ranks.
 The stats source stores active play time. The viewer infers the match interval
 from that duration and the finish timestamp, so gaps between rounds can exclude
 some early connections.
+
+The private session summary shows Knifebot and Strafe Helper totals when
+the game plugin includes them in the archived segment end record.
+
+### Live mix monitor
+
+Set `MIX_MONITOR_TOKEN` in the Django service environment and apply the Django migrations.
+In the game's `addons/amxmodx/configs/plugins/beauty_mix_monitor.cfg` set:
+
+```cfg
+mix_monitor_url "https://beautyhns.ru/api/mix-monitor/"
+mix_monitor_token "<same private token as MIX_MONITOR_TOKEN>"
+```
+
+Load `beauty_mix_monitor.amxx` after `beauty_mix.amxx` with Easy HTTP installed.
+The JSON snapshot includes a top-level `spectators` array of player names and
+Steam IDs, including when `match` is null. The public `/matches/current/`
+page refreshes every five seconds and hides snapshots older than 150 seconds.
+
+Map screenshots:
+
+- `rayish_brick-world` by Reavap and `awp_rooftops` by Michael Cook, screenshot
+  from natko's submission. [Brick-world on GameBanana](https://gamebanana.com/mods/93321)
+  · [Rooftops on GameBanana](https://gamebanana.com/mods/87559)
+- `boost_nuke`, `hns_mie`, `hns_virtual`, `hnsru_militia01`, `hnsru_nuke`
+  and `hnsru_train`. [HNS Match Stats](https://hnsru.com/hnsmatch/matches)
 
 ## Producer boundary
 

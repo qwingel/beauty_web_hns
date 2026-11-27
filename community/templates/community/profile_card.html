@@ -1,0 +1,2 @@
+{% if player.profile_id %}{% url 'player-profile' player.profile_id as player_url %}{% endif %}
+{% include "community/player_card.html" with name=player.name avatar_url=player.avatar_url href=player_url player_role=player.role only %}

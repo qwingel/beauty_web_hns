@@ -121,7 +121,8 @@ class BeautyBansSourceTests(TransactionTestCase):
             aliases = self.client.get(reverse("banlist"), {"q": "76561197960266371"})
             self.assertContains(matched, "Permanent")
             self.assertNotContains(matched, "STEAM_0:1:123")
-            self.assertContains(aliases, "STEAM_0:1:321")
+            self.assertContains(aliases, "Permanent")
+            self.assertNotContains(aliases, "STEAM_0:1:321")
             page = self.client.get(reverse("banlist"), {"q": "Player"})
             self.assertContains(page, "q=Player&amp;page=2")
 
@@ -156,6 +157,33 @@ class BeautyBansSourceTests(TransactionTestCase):
         self.assertFalse(first["bans"][1]["active"])
         self.assertContains(response, "Permanent")
         self.assertNotContains(response, "Hidden mute")
+
+    def test_banlist_links_site_accounts_and_hides_steam_ids(self):
+        target_id, admin_id = "76561197960266371", "76561197960265975"
+        users = get_user_model().objects
+        users.create_user(username="target", steam_id=target_id)
+        users.create_user(username="admin", steam_id=admin_id)
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                INSERT INTO punishments_punishment VALUES
+                    (1, 'ban', 'Game nickname', 'STEAM_1:1:321', 'Test', now(), NULL, 0, true, 1, 1),
+                    (2, 'ban', '', 'STEAM_0:1:322', 'Test', now(), NULL, 0, true, 1, NULL)
+            """)
+        avatar = "https://avatars.steamstatic.com/banlist.jpg"
+        with (
+            override_settings(BEAUTY_BANS_DATABASE_URL=self.dsn),
+            patch("community.player_profiles.get_steam_profile", side_effect=lambda steam_id: {
+                "nickname": "Site player" if steam_id == target_id else "Site admin",
+                "avatar_url": avatar,
+            }),
+        ):
+            response = self.client.get(reverse("banlist"))
+        for value in ("Site player", "Site admin", avatar, "Консоль", "Игрок"):
+            self.assertContains(response, value)
+        for steam_id in (target_id, admin_id):
+            self.assertContains(response, reverse("player-profile", args=[steam_id]))
+        for raw_id in ("STEAM_1:1:321", "STEAM_0:1:322", "STEAM_0:1:123"):
+            self.assertNotContains(response, raw_id)
 
     def test_issuer_reviews_once_and_moderator_can_reverse_the_exact_ban(self):
         with connection.cursor() as cursor:

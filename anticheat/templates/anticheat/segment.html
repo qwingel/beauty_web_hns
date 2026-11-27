@@ -37,6 +37,7 @@
             {% include 'anticheat/patterns.html' %}
         {% else %}
             {% include 'anticheat/session_statistics.html' %}
+            {% include 'anticheat/input_statistics.html' with knife=input_stats.knife strafe=input_stats.strafe only %}
             <section class="panel">
                 <div class="section-head">
                     <h2>Решения детекторов</h2>

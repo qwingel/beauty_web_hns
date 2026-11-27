@@ -1,3 +1,4 @@
+import io
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -5,6 +6,7 @@ import tempfile
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.management import call_command
 from django.test import Client, TransactionTestCase, override_settings
 from django.urls import reverse
@@ -36,13 +38,20 @@ class WebTests(TransactionTestCase):
             data.append({"t": "window", "s": 1, "w": 32 + kind, "kind": kind, "first": first, "last": last})
             for command in range(first, last + 1):
                 values = [command] + [0] * (len(self.validator.COMMAND_FIELDS) - 1)
-                values[2] = 6
+                values[2] = {14: 2, 15: 4}.get(command, 6)
                 values[13] = 250.25
                 data.append({"t": "cmd", "s": 1, "w": 32 + kind, "v": values})
             data.append({"t": "stats", "s": 1, "kind": kind, "scope": 1,
                          "v": [0] * len((self.validator.BHOP_FIELDS, self.validator.GSTRAFE_FIELDS)[kind])})
         data.extend([{"t": "decision", "s": 1, "c": 16, "kind": 0, "phase": 2, "reason": 3, "detect": 1},
-                     {"t": "end", "s": 1, "at": 1700000100}, {"t": "archive_end"}])
+                     {"t": "end", "s": 1, "at": 1700000100,
+                      "knifebot": {"attempts": 4, "hits": 3, "distance_sum": 90, "distance_max": 35,
+                                   "timed_hits": 2, "reaction_sum_ms": 20, "fast_hits": 1, "fast_ms": 15},
+                      "strafe_helper": {"aligned": {"pairs": 4, "same_cmd": 2, "delay_sum_ms": -12,
+                                                    "abs_delay_sum_ms": 20},
+                                        "opposed": {"pairs": 0, "same_cmd": 0, "delay_sum_ms": 0,
+                                                    "abs_delay_sum_ms": 0}}},
+                     {"t": "archive_end"}])
         (spool / "sample.ready").write_bytes(b"".join(self.validator.encode({"q": i, "data": row}) + b"\n"
                                                      for i, row in enumerate(data, 1)))
         server = Server.objects.create(name="Test server")
@@ -68,6 +77,28 @@ class WebTests(TransactionTestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 302)
                 self.assertTrue(response.url.startswith("/anticheat/login/"))
+
+    def test_input_statistics_use_totals_from_processed_journal(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("anticheat:segment", args=[self.segment.id]))
+        self.assertContains(response, "Knifebot")
+        self.assertContains(response, "Strafe Helper")
+        stats = response.context["input_stats"]
+        self.assertEqual(stats["knife"]["accuracy"], 75)
+        self.assertEqual(stats["knife"]["distance_avg"], 30)
+        self.assertEqual(stats["knife"]["reaction_avg"], 10)
+        self.assertEqual(stats["strafe"][0]["same_percent"], 50)
+        self.assertEqual(stats["strafe"][0]["delay_avg"], -3)
+        self.assertEqual(stats["strafe"][0]["abs_delay_avg"], 5)
+        self.assertIsNone(stats["strafe"][1]["delay_avg"])
+
+    def test_legacy_session_has_no_input_statistics(self):
+        self.segment.metadata["end"] = {"at": 1700000100}
+        self.segment.save(update_fields=["metadata"])
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("anticheat:segment", args=[self.segment.id]))
+        self.assertContains(response, "Удары ножом не записаны.")
+        self.assertContains(response, "Пары нажатий и поворотов не записаны.")
 
     def test_users_without_beauty_bans_access_are_forbidden(self):
         other = get_user_model().objects.create_user(username="other", is_staff=True)
@@ -99,6 +130,20 @@ class WebTests(TransactionTestCase):
         for query in ("STEAM_0:1:123", "nick"):
             self.assertContains(self.client.get(self.urls[0], {"q": query}), "STEAM_0:1:123")
         self.assertContains(self.client.get(self.urls[0], {"q": "unknown"}), "Ничего не найдено")
+
+    def test_search_by_linked_profile_nickname(self):
+        self.client.force_login(self.user)
+        self.addCleanup(cache.delete, f"steam-profile:{self.user.steam_id}")
+        avatar_url = "https://avatars.steamstatic.com/player.jpg"
+        with patch("accounts.steam_profile.fetch_steam_profile", return_value={"nickname": "Rizza", "avatar_url": avatar_url}):
+            call_command("refresh_steam_nicknames", stdout=io.StringIO())
+        for query in ("rIZZA", "izz", "nick"):
+            with self.subTest(query=query):
+                response = self.client.get(self.urls[0], {"q": query})
+                self.assertContains(response, f'<img class="avatar" src="{avatar_url}" alt="" referrerpolicy="no-referrer">', html=True)
+                player, = response.context["players"]
+                self.assertEqual(player.id, self.player.id)
+                self.assertEqual(player.card["name"], "Rizza")
 
     def test_historical_nickname_search_keeps_full_connection_count(self):
         from uuid import uuid4
@@ -166,16 +211,15 @@ class WebTests(TransactionTestCase):
 
     def test_patterns_render_inline_and_keep_missing_commands_visible(self):
         self.client.force_login(self.user)
-        response = self.client.get(self.urls[2], {"tab": "patterns", "kind": "1"})
+        response = self.client.get(self.urls[2], {"tab": "patterns"})
         self.assertContains(response, "cell-anchor")
         self.assertContains(response, "cell-missing")
-        pattern, = response.context["patterns"]
-        self.assertEqual(len(pattern["cells"]), 31)
-        self.assertEqual(pattern["cells"][14], {"offset": -1, "state": "command", "fog": None})
-        self.assertEqual(pattern["cells"][15], {"offset": 0, "state": "fail", "fog": 2})
-        response = self.client.get(self.urls[2], {"tab": "patterns", "kind": "0"})
-        pattern, = response.context["patterns"]
-        self.assertEqual(pattern["cells"][15], {"offset": 0, "state": "perfect", "fog": 0})
+        bhop, gstrafe = response.context["patterns"]
+        self.assertEqual(len(gstrafe["cells"]), 31)
+        self.assertEqual([cell["state"] for cell in bhop["cells"][13:15]], ["command", "idle"])
+        self.assertEqual([cell["state"] for cell in gstrafe["cells"][13:15]], ["idle", "command"])
+        self.assertEqual(bhop["cells"][15], {"offset": 0, "state": "perfect", "fog": 0})
+        self.assertEqual(gstrafe["cells"][15], {"offset": 0, "state": "fail", "fog": 2})
 
     def test_comment_write_requires_permission_and_csrf(self):
         url = self.urls[2]

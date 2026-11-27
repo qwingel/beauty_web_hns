@@ -1,12 +1,17 @@
-{% load static %}
+{% load static map_images %}
 <ul class="history-list" role="list">
+    {% if server.match %}
+        {% include "community/current_match_row.html" with server=server only %}
+    {% endif %}
     {% for match in matches %}
         <li>
             <a class="history-row history-{{ match.mode|lower }}" href="{% url 'match' match.id %}">
-                <span class="history-map{% if match.map == 'hns_floppytown' %} history-map-photo{% endif %}">
-                    {% if match.map == 'hns_floppytown' %}<img src="{% static 'community/hns_floppytown.jpg' %}" width="1920" height="1080" alt="" loading="lazy">
+                {% with image=match.map|map_screenshot %}
+                <span class="history-map{% if image %} history-map-photo{% endif %}">
+                    {% if image %}<img src="{% static image %}" alt="" loading="lazy">
                     {% else %}{% include "community/icon.html" with name="matches" only %}{% endif %}
                 </span>
+                {% endwith %}
                 <span class="history-info">
                     <span class="history-meta"><span class="tag tag-{{ match.mode|lower }}">{{ match.mode }}</span><time datetime="{{ match.date|date:'Y-m-d' }}T{{ match.time }}">{{ match.date|date:"d.m" }} · {{ match.time }}</time></span>
                     <strong>{{ match.map }}</strong>
@@ -19,6 +24,6 @@
             </a>
         </li>
     {% empty %}
-        <li class="data-empty">{% if stats_unavailable %}История матчей временно недоступна.{% else %}Матчей не найдено.{% endif %}</li>
+        <li class="data-empty">{% if stats_unavailable %}История матчей временно недоступна.{% else %}Завершённых матчей не найдено.{% endif %}</li>
     {% endfor %}
 </ul>

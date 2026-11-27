@@ -19,7 +19,7 @@
                     </div>
                     <div class="pattern-cells" role="group" aria-label="{{ pattern.label }}, 31 команда вокруг события">
                         {% for cell in pattern.cells %}
-                            <span class="pattern-cell cell-{{ cell.state }}{% if cell.offset == 0 %} cell-anchor{% endif %}" title="{{ cell.offset|stringformat:'+d' }} · {% if cell.state == 'missing' %}нет записи{% elif cell.state == 'command' %}прыжок / присед{% elif cell.state == 'perfect' %}Perfect{% elif cell.state == 'fail' %}Fail{% elif cell.offset == 0 %}событие{% else %}пустая команда{% endif %}{% if cell.fog != None %} · FOG {{ cell.fog }}{% endif %}">{{ cell.fog|default_if_none:"" }}</span>
+                            <span class="pattern-cell cell-{{ cell.state }}{% if cell.offset == 0 %} cell-anchor{% endif %}" title="{{ cell.offset|stringformat:'+d' }} · {% if cell.state == 'missing' %}нет записи{% elif cell.state == 'command' %}{{ pattern.button_label }}{% elif cell.state == 'perfect' %}Perfect{% elif cell.state == 'fail' %}Fail{% elif cell.offset == 0 %}событие{% else %}без {{ pattern.button_label }}{% endif %}{% if cell.fog != None %} · FOG {{ cell.fog }}{% endif %}">{{ cell.fog|default_if_none:"" }}</span>
                         {% endfor %}
                     </div>
                 </li>

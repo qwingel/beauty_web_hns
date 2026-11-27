@@ -9,6 +9,7 @@ class User(AbstractUser):
     """Site account, independent of telemetry player identities."""
 
     steam_id = models.CharField(max_length=17, null=True, blank=True, unique=True, editable=False)
+    steam_nickname = models.TextField(blank=True, db_default="", editable=False)
 
     @property
     def public_name(self):

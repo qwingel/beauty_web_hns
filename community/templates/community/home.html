@@ -1,5 +1,5 @@
 {% extends "community/base.html" %}
-{% load static %}
+{% load static map_images %}
 
 {% block title %}Beauty HNS — главная{% endblock %}
 
@@ -7,10 +7,17 @@
     <header class="home-heading">
         <h1>Beauty <span>Hide &amp; Seek</span></h1>
     </header>
-    <section class="monitor{% if matches.0.map != 'hns_floppytown' %} monitor-no-map{% endif %}" aria-labelledby="server-heading">
+    {% with image=monitor_map|map_screenshot %}
+    <section class="monitor{% if not image %} monitor-no-map{% endif %}" aria-labelledby="server-heading">
         <div class="server-card">
             {% with latest=matches.0 %}
-                {% if latest %}
+                {% if server %}
+                    <div>
+                        <p class="server-label">Игровой сервер</p>
+                        <h2 id="server-heading" class="server-map">{{ server.map }}</h2>
+                        <p class="server-mode">{{ server.mode_label }} · {{ server.style|capfirst }}{% if server.draft_label %} · {{ server.draft_label }}{% endif %}</p>
+                    </div>
+                {% elif latest %}
                     <div>
                         <p class="server-label">Последний микс</p>
                         <h2 id="server-heading" class="server-map">{{ latest.map }}</h2>
@@ -26,14 +33,25 @@
                 <button class="connect" type="button" disabled title="Адрес сервера не задан">{% include "community/icon.html" with name="play" only %} Подключиться</button>
                 <small>Адрес сервера не задан</small>
             {% endif %}
+            {% if server %}
+                <div class="server-online">
+                    <div class="server-online-label">
+                        <label for="server-occupancy">Онлайн</label>
+                        <span>{{ server.online }}/{{ server.max_players }}</span>
+                    </div>
+                    <meter id="server-occupancy" min="0" max="{{ server.max_players }}" value="{{ server.online }}"
+                           style="--occupancy-angle: {% widthratio server.online server.max_players 120 %}"></meter>
+                </div>
+            {% endif %}
         </div>
-        {% if matches.0.map == 'hns_floppytown' %}
+        {% if image %}
             <figure class="map-frame">
-                <img src="{% static 'community/hns_floppytown.jpg' %}" width="1920" height="1080" alt="Крыши и дворы hns_floppytown" fetchpriority="high">
-                <figcaption><a href="https://gamebanana.com/mods/93209">Кадр карты · GameBanana</a></figcaption>
+                <img src="{% static image %}" alt="" fetchpriority="high">
+                {% if image == 'community/hns_floppytown.jpg' %}<figcaption><a href="https://gamebanana.com/mods/93209">Кадр карты · GameBanana</a></figcaption>{% endif %}
             </figure>
         {% endif %}
     </section>
+    {% endwith %}
 
     {% if metrics %}<section class="data-section" aria-labelledby="stats-heading">
         <h2 id="stats-heading">Статистика сервера</h2>

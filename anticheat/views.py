@@ -3,6 +3,7 @@ import logging
 import math
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery
@@ -11,16 +12,20 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
-from community.ban_access import player_roles, request_access
+from community.ban_access import request_access
+from community.player_profiles import attach_player_profiles
+from community.steam import steam_id_variants
 
 from .archives import read_item, records
 from .forms import SessionCommentForm
 from .match_history import MatchSourceUnavailable, detection_match_ids, history, match_by_id, match_sessions
 from .models import Decision, MovementKind, Player, Segment
-from .session_stats import session_statistics
+from .session_stats import input_statistics, session_statistics
 from .viewer import archive_path
 
 LOG = logging.getLogger(__name__)
+IN_JUMP = 1 << 1
+IN_DUCK = 1 << 2
 
 
 def ac_access(view):
@@ -52,9 +57,10 @@ def index(request):
         detections = list(Decision.objects.filter(payload__detect=1).select_related("segment__journal").order_by(
             "-segment__started_at", "-sequence", "-pk",
         )[:10])
-        roles = player_roles(decision.segment.steamid for decision in detections)
-        for decision in detections:
-            decision.player_role = roles.get(decision.segment.steamid)
+        cards = [{"steamid": decision.segment.steamid, "name": decision.segment.name} for decision in detections]
+        attach_player_profiles(cards, linked_only=True, show_roles=True)
+        for decision, card in zip(detections, cards):
+            decision.card = card
         context = {"detections": detections}
         try:
             context["matches"], context["previous"], context["following"] = history(request.GET.get("page"))
@@ -75,19 +81,26 @@ def index(request):
     players = Player.objects.annotate(
         latest_name=Subquery(latest.values("name")[:1]),
     )
-    exact = players.filter(Q(steamid__iexact=query) | Q(latest_name__iexact=query))
+    profiles = get_user_model().objects.filter(
+        is_active=True, steam_id__isnull=False, steam_nickname__icontains=query,
+    ).values_list("steam_id", "steam_nickname")
+    profile_names = {variant: nickname for steam_id, nickname in profiles for variant in steam_id_variants(steam_id)}
+    exact_profile_ids = [steam_id for steam_id, nickname in profile_names.items() if nickname.casefold() == query.casefold()]
+    exact = players.filter(Q(steamid__iexact=query) | Q(latest_name__iexact=query) | Q(steamid__in=exact_profile_ids))
     if exact.exists():
         players = exact
     else:
         matching_players = Segment.objects.filter(name__icontains=query).values("player_id")
-        players = players.filter(Q(steamid__icontains=query) | Q(pk__in=matching_players))
+        players = players.filter(Q(steamid__icontains=query) | Q(pk__in=matching_players) | Q(steamid__in=profile_names))
     players = players.annotate(
         last_seen=Max("segments__started_at"),
         connections=Count("segments", distinct=True)).order_by("-last_seen", "id")
     entries = page(request, players)
-    roles = player_roles(player.steamid for player in entries)
-    for player in entries:
-        player.role = roles.get(player.steamid)
+    cards = [{"steamid": player.steamid, "name": profile_names.get(player.steamid) or player.latest_name}
+             for player in entries]
+    attach_player_profiles(cards, linked_only=True, show_roles=True)
+    for player, card in zip(entries, cards):
+        player.card = card
     return render(request, "anticheat/index.html", {"query": query, "players": entries})
 
 
@@ -150,6 +163,7 @@ def segment_detail(request, segment_id):
     if request.GET.get("detected") == "1":
         decisions = decisions.filter(payload__detect=1)
     return render(request, "anticheat/segment.html", {**context, "summary": session_statistics(segment, kind),
+                  "input_stats": input_statistics(segment),
                   "decisions": page(request, decisions), "detected_only": request.GET.get("detected") == "1"}, status=status)
 
 
@@ -159,11 +173,11 @@ def window_info(data):
             "partial": data["first"] != center - 15 or data["last"] != center + 15}
 
 
-def pattern_cells(center, buttons, event):
+def pattern_cells(center, buttons, event, button_mask):
     cells = []
     for offset in range(-15, 16):
         value = buttons.get(center + offset)
-        state = "missing" if value is None else "command" if int(value) & (2 | 4) else "idle"
+        state = "missing" if value is None else "command" if int(value) & button_mask else "idle"
         fog = None
         if offset == 0 and event is not None:
             ideal = event.get("ideal")
@@ -227,7 +241,10 @@ def render_patterns(request, context, status=200):
         context["pattern_error"] = "Архив недоступен или не прошёл проверку целостности."
         return render(request, "anticheat/segment.html", context, status=503)
     for window_id, pattern in selected.items():
-        pattern["cells"] = pattern_cells(pattern["center"], pattern.pop("buttons"), events.get(window_id))
+        button_mask, pattern["button_label"] = (
+            (IN_JUMP, "+jump") if pattern["kind"] == MovementKind.BHOP else (IN_DUCK, "+duck")
+        )
+        pattern["cells"] = pattern_cells(pattern["center"], pattern.pop("buttons"), events.get(window_id), button_mask)
     context.update(patterns=selected.values(), page_number=number,
                    previous=number - 1 if number > 1 else None, following=number + 1 if start + size < count else None)
     return render(request, "anticheat/segment.html", context, status=status)
@@ -280,7 +297,7 @@ def windows(request, segment_id, window_id=None):
                         command["raw_values"] = data["v"]
                         command["speed"] = math.hypot(command["velocity_x"], command["velocity_y"])
                         command["post_speed"] = math.hypot(command["end_velocity_x"], command["end_velocity_y"])
-                        command["keys"] = " + ".join(label for mask, label in ((2, "JUMP"), (4, "DUCK"), (8, "FORWARD"),
+                        command["keys"] = " + ".join(label for mask, label in ((IN_JUMP, "JUMP"), (IN_DUCK, "DUCK"), (8, "FORWARD"),
                             (16, "BACK"), (512, "LEFT"), (1024, "RIGHT")) if command["buttons"] & mask) or "—"
                         commands.append(command)
                 if selected is None:

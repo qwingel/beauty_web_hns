@@ -1,4 +1,4 @@
-{% load static ac_maps %}
+{% load static map_images %}
 {% with image=map_name|map_screenshot %}
     <span class="map-thumb" aria-hidden="true">
         {% if image %}<img src="{% static image %}" alt="" loading="lazy" decoding="async">

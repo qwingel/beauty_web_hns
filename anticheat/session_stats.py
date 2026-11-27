@@ -98,3 +98,27 @@ def session_statistics(segment, kind):
         "is_bhop": kind == MovementKind.BHOP,
         "rows": summary_rows(kind, counters, read_events(segment, kind)),
     }
+
+
+def input_statistics(segment):
+    end = segment.metadata.get("end") or {}
+    knife = end.get("knifebot")
+    strafe = end.get("strafe_helper") or {}
+    if knife:
+        knife = {
+            **knife,
+            "accuracy": ratio(knife.get("hits"), knife.get("attempts"), 100),
+            "distance_avg": ratio(knife.get("distance_sum"), knife.get("hits")),
+            "reaction_avg": ratio(knife.get("reaction_sum_ms"), knife.get("timed_hits")),
+        }
+    rows = []
+    for key, label in (("aligned", "В сторону поворота"), ("opposed", "Против поворота")):
+        if totals := strafe.get(key):
+            pairs = totals.get("pairs")
+            rows.append({
+                **totals, "label": label,
+                "same_percent": ratio(totals.get("same_cmd"), pairs, 100),
+                "delay_avg": ratio(totals.get("delay_sum_ms"), pairs),
+                "abs_delay_avg": ratio(totals.get("abs_delay_sum_ms"), pairs),
+            })
+    return {"knife": knife, "strafe": rows}

@@ -1,0 +1,75 @@
+{% load tz static map_images %}
+{% if finished_match %}
+    {% include "community/match_result.html" with match=finished_match finished=True only %}
+{% elif server %}
+    {% localtime off %}
+    {% with image=server.map|map_screenshot %}
+    <header class="data-panel current-match-summary{% if image %} match-intro match-intro-with-map{% endif %}">
+        {% if image %}<img src="{% static image %}" alt="">{% endif %}
+        <div class="match-intro-content">
+            <div class="history-meta">
+                {% if server.match_state == "live" %}<span class="tag current-status">Идёт микс</span>
+                {% elif server.match_state == "paused" %}<span class="tag">Пауза</span>
+                {% elif server.draft_label %}<span class="tag">{{ server.draft_label }}</span>
+                {% else %}<span class="tag">Микс не идёт</span>{% endif %}
+                <span class="tag tag-{{ server.style }}">{{ server.style|capfirst }}</span>
+            </div>
+            <h2>{{ server.map }}</h2>
+            <p class="page-caption">{{ server.mode_label }} · {{ server.online }}/{{ server.max_players }} онлайн{% if server.match.rules == "mr" %} · MR{% elif server.match.rules == "wintime" %} · Wintime{% endif %}</p>
+            {% if server.match.start_time %}<p class="page-caption">Старт <time datetime="{{ server.match.start_time|date:'c' }}">{{ server.match.start_time|date:"d.m H:i" }}</time> МСК</p>{% endif %}
+        </div>
+    </header>
+    {% endwith %}
+    {% if server.match %}
+        <section class="data-section" aria-labelledby="current-score">
+            <h2 id="current-score">Команды · время за TT</h2>
+            <div class="current-teams">
+                {% for team in server.match.teams %}
+                    <article class="data-panel current-team">
+                        <div class="current-team-heading">
+                            <h3>{{ team.name }}</h3>
+                            <span class="tag current-side-{{ team.side }}">{{ team.side|upper }}</span>
+                        </div>
+                        <div class="current-team-score">
+                            <strong>{{ team.score }}</strong>
+                            <span class="page-caption">Раунды за TT · {{ team.tt_rounds }}</span>
+                        </div>
+                        {% if team.captain %}
+                            <div class="roster-player">
+                                <span class="page-caption">Капитан</span>
+                                {% include "community/profile_card.html" with player=team.captain only %}
+                            </div>
+                        {% endif %}
+                        <ul class="current-players" role="list" aria-label="Состав">
+                            {% for player in team.players %}
+                                <li class="roster-player">
+                                    {% include "community/profile_card.html" with player=player only %}
+                                    {% if player.is_captain %}<span class="tag" title="Капитан"><span aria-hidden="true">C</span><span class="sr-only">Капитан</span></span>{% endif %}
+                                    {% if player.status == "left" %}<span class="tag">Вышел</span>{% endif %}
+                                </li>
+                            {% empty %}
+                                <li class="page-caption">Состав пуст</li>
+                            {% endfor %}
+                        </ul>
+                    </article>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+    <section class="data-section" aria-labelledby="current-spectators">
+        <h2 id="current-spectators">Наблюдающие{% if server.spectators != None %} · {{ server.spectators|length }}{% endif %}</h2>
+        {% if server.spectators %}
+            <ul class="data-panel current-players current-spectators" role="list">
+                {% for player in server.spectators %}<li>{% include "community/profile_card.html" with player=player only %}</li>{% endfor %}
+            </ul>
+        {% elif server.spectators == None %}
+            <p class="data-empty">Сервер пока не передаёт список наблюдающих.</p>
+        {% else %}
+            <p class="data-empty">Наблюдающих нет.</p>
+        {% endif %}
+    </section>
+    <p class="page-caption data-section">Данные на <time datetime="{{ server.sample_time|date:'c' }}">{{ server.sample_time|time:"H:i:s" }}</time> МСК</p>
+    {% endlocaltime %}
+{% else %}
+    <p class="data-empty">Нет свежих данных с игрового сервера.</p>
+{% endif %}
